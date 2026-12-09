@@ -529,7 +529,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v12 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v13 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -890,6 +890,39 @@ document.addEventListener('touchend', e => {
     twistFired = false;
   }
 }, { passive: true });
+
+/* ── 回転中のスワイプスクロール ──
+ * #app を CSS で回転させている間は、ブラウザ標準のタッチスクロールの
+ * 向きが画面の見た目と合わず、スワイプしてもスクロールできない
+ * （端末自体を回した場合は標準スクロールで正常に動く）。
+ * そこで回転中だけ、1本指のドラッグを回転角に合わせて手動スクロールに
+ * 変換する（同期アラームのメモ画面で実機確認済みの方式）。 */
+(function() {
+  let lx = 0, ly = 0, tracking = false;
+  mainEl.addEventListener('touchstart', e => {
+    if (viewRotation !== 0 && !rotating && !divDragging &&
+        e.touches.length === 1 && e.target !== divider) {
+      tracking = true;
+      lx = e.touches[0].clientX; ly = e.touches[0].clientY;
+    } else tracking = false;
+  }, { passive: true });
+  mainEl.addEventListener('touchmove', e => {
+    if (!tracking) return;
+    if (viewRotation === 0) { tracking = false; return; }
+    const dx = e.touches[0].clientX - lx, dy = e.touches[0].clientY - ly;
+    lx = e.touches[0].clientX; ly = e.touches[0].clientY;
+    let ex = dx, ey = dy;
+    if (viewRotation === 90)       { ex = dy;  ey = -dx; }
+    else if (viewRotation === 270) { ex = -dy; ey = dx; }
+    else if (viewRotation === 180) { ex = -dx; ey = -dy; }
+    ta.scrollLeft -= ex;
+    ta.scrollTop  -= ey;
+    syncScroll();
+    e.preventDefault();
+  }, { passive: false });
+  mainEl.addEventListener('touchend',    () => { tracking = false; });
+  mainEl.addEventListener('touchcancel', () => { tracking = false; });
+})();
 
 /* ── タッチパッドのピンチ（Ctrl+wheel）→ 文字サイズ ── */
 let wheelFS = fontSize; // 小数で蓄積して滑らかに拡縮する
