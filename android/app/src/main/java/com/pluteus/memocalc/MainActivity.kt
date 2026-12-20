@@ -168,14 +168,20 @@ class MainActivity : AppCompatActivity() {
                     listening = false
                     val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val text = list?.firstOrNull()?.trim().orEmpty()
+                    // 聞き取れなかっただけの場合はエラー表示しない
                     if (text.isNotEmpty()) jsResult(text)
-                    else jsError("音声を認識できませんでした。")
                     jsEnd()
                 }
 
                 override fun onError(error: Int) {
                     listening = false
-                    jsError(errorMessage(error))
+                    // 聞き取れなかっただけ（NO_MATCH / SPEECH_TIMEOUT）は
+                    // エラー表示しない。それ以外は詳細付きで表示する。
+                    if (error != SpeechRecognizer.ERROR_NO_MATCH &&
+                        error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    ) {
+                        jsError(errorMessage(error))
+                    }
                     jsEnd()
                 }
 
@@ -212,23 +218,22 @@ class MainActivity : AppCompatActivity() {
             recognizer?.startListening(intent)
         } catch (e: Exception) {
             listening = false
-            jsError("OS標準の音声認識を開始できませんでした。")
+            jsError("OS標準の音声認識を開始できませんでした。（${e.javaClass.simpleName}: ${e.message}）")
             jsEnd()
         }
     }
 
     private fun errorMessage(error: Int): String {
-        return when (error) {
+        val detail = when (error) {
             SpeechRecognizer.ERROR_AUDIO -> "録音でエラーが発生しました。"
             SpeechRecognizer.ERROR_CLIENT -> "音声認識でエラーが発生しました。"
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "マイクの使用が許可されませんでした。アプリの設定からマイクを許可してください。"
-            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "ネットワークエラーで音声認識できませんでした。"
-            SpeechRecognizer.ERROR_NO_MATCH -> "音声を認識できませんでした。"
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "ネットワークエラーで音声認識できませんでした。接続を確認してください。"
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "音声認識が使用中です。少し待ってからお試しください。"
             SpeechRecognizer.ERROR_SERVER -> "音声認識サーバーでエラーが発生しました。"
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "音声を認識できませんでした。"
             else -> "音声認識でエラーが発生しました。"
         }
+        return "$detail（エラーコード: $error）"
     }
 
     private fun jsResult(text: String) {
