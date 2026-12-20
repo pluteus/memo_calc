@@ -529,7 +529,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v13 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v14 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -1162,19 +1162,25 @@ ta.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('resize', () => { resizeCanvas(); render(); });
-
-// 画面回転直後は resize イベントの時点でまだレイアウト（#main の実幅など）が
-// 確定していない端末があるため、少し遅延して再計算し、省略表示の解除漏れを防ぐ。
-window.addEventListener('orientationchange', () => {
-  setTimeout(() => { resizeCanvas(); render(); }, 50);
-  setTimeout(() => { resizeCanvas(); render(); }, 300);
-});
+/* リサイズ時の再描画。OSキーボードの表示/非表示や画面回転の直後は、
+ * resize イベントの時点でまだレイアウト（#editor-wrap の実高など）が
+ * 確定していない端末があり、その時点で測るとキャンバスが古い高さのまま
+ * 固定され、キーボードに隠れていた行の文字が描かれないまま残る。
+ * そのため即時＋遅延（50ms/300ms）で再描画し、確定後の寸法で描き直す。 */
+let resizeRenderTimers = [];
+function scheduleResizeRender() {
+  resizeCanvas(); render();
+  for (const t of resizeRenderTimers) clearTimeout(t);
+  resizeRenderTimers = [50, 300].map(ms =>
+    setTimeout(() => { resizeCanvas(); render(); }, ms));
+}
+window.addEventListener('resize', scheduleResizeRender);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', scheduleResizeRender);
+}
+window.addEventListener('orientationchange', scheduleResizeRender);
 if (screen.orientation && screen.orientation.addEventListener) {
-  screen.orientation.addEventListener('change', () => {
-    setTimeout(() => { resizeCanvas(); render(); }, 50);
-    setTimeout(() => { resizeCanvas(); render(); }, 300);
-  });
+  screen.orientation.addEventListener('change', scheduleResizeRender);
 }
 
 /* ── フルスクリーン ── */
@@ -1558,10 +1564,18 @@ btnMic.addEventListener('click', () => {
     if (txt) insertAtCursor(txt);
   };
   recog.onerror = e => {
+    // 聞き取れなかっただけ（no-speech）や中断（aborted）はエラー表示しない。
+    // それ以外は詳細（エラー名）付きで表示する。
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      alert('マイクを使えませんでした。ブラウザのマイク許可を確認してください。');
+      alert(`マイクを使えませんでした。ブラウザのマイク許可を確認してください。（${e.error}）`);
+    } else if (e.error === 'network') {
+      alert(`ネットワークエラーで音声認識できませんでした。接続を確認してください。（${e.error}）`);
+    } else if (e.error === 'audio-capture') {
+      alert(`マイクから音声を取得できませんでした。マイクの接続を確認してください。（${e.error}）`);
+    } else if (e.error === 'language-not-supported') {
+      alert(`選択中の言語は音声認識に対応していません。別の言語を選んでください。（${e.error}）`);
     } else if (e.error !== 'aborted' && e.error !== 'no-speech') {
-      alert('音声認識でエラーが発生しました。');
+      alert(`音声認識でエラーが発生しました。（${e.error}）`);
     }
     setVoiceUI(false);
   };
