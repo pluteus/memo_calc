@@ -529,7 +529,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v16 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v17 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -753,6 +753,10 @@ let viewRotation = (() => {
 })();
 let rotating = false;
 let rotationInit = true;
+// アニメーション用の累積角度（正規化しない）。正規化した角度で transition
+// すると 0→270° のように逆向きに270°回ってしまうため、回転方向の符号を
+// 保ったまま累積し、常に90°だけ回す。判定・保存は viewRotation を使う。
+let displayRotation = viewRotation;
 let vpW = window.innerWidth, vpH = window.innerHeight;
 let isLandscape = vpW > vpH;
 let isShortLandscape = isLandscape && vpH <= 620;
@@ -765,7 +769,7 @@ function effShortLandscape() {
 function applyAppBox() {
   appEl.style.width  = oddRotation() ? '100dvh' : '100dvw';
   appEl.style.height = oddRotation() ? '100dvw' : '100dvh';
-  appEl.style.transform = `translate(-50%, -50%) rotate(${viewRotation}deg)`;
+  appEl.style.transform = `translate(-50%, -50%) rotate(${displayRotation}deg)`;
   appEl.classList.toggle('landscape', effLandscape());
   appEl.classList.toggle('landscape-compact', effShortLandscape());
   const btn = document.getElementById('btn-rotate');
@@ -799,7 +803,8 @@ function onRotationChanged() {
 }
 function rotateView(dir) {
   if (rotating) return;
-  viewRotation = (((viewRotation + dir * 90) % 360) + 360) % 360;
+  displayRotation += dir * 90;
+  viewRotation = (((displayRotation % 360) + 360) % 360);
   onRotationChanged();
 }
 document.getElementById('btn-rotate').addEventListener('click', () => rotateView(1));
