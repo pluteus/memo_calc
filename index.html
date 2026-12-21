@@ -529,7 +529,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v14 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v15 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -901,7 +901,8 @@ document.addEventListener('touchend', e => {
   let lx = 0, ly = 0, tracking = false;
   mainEl.addEventListener('touchstart', e => {
     if (viewRotation !== 0 && !rotating && !divDragging &&
-        e.touches.length === 1 && e.target !== divider) {
+        e.touches.length === 1 && e.target !== divider &&
+        !e.target.closest?.('#lnums')) {
       tracking = true;
       lx = e.touches[0].clientX; ly = e.touches[0].clientY;
     } else tracking = false;
@@ -1725,7 +1726,7 @@ lnums.addEventListener('touchstart', e => {
   if (!el) return;
   const lineNo = parseInt(el.dataset.line);
   if (isNaN(lineNo)) return;
-  lnumSwipeStart = { lineNo, y: e.touches[0].clientY };
+  lnumSwipeStart = { lineNo, x: e.touches[0].clientX, y: e.touches[0].clientY };
   lnumSwiping    = false;
   lnumHighlight  = null;
   e.preventDefault();
@@ -1734,8 +1735,12 @@ lnums.addEventListener('touchstart', e => {
 // タッチ移動 → スワイプ判定＆ハイライト更新
 lnums.addEventListener('touchmove', e => {
   if (!lnumSwipeStart) return;
+  const dx = Math.abs(e.touches[0].clientX - lnumSwipeStart.x);
   const dy = Math.abs(e.touches[0].clientY - lnumSwipeStart.y);
-  if (dy > 6) lnumSwiping = true;
+  // アプリ内回転（90/270°）では行番号列が画面上で横向きになるため、
+  // スワイプ判定は列に沿った軸で行う（縦軸だけ見るとタップ扱いになる）
+  const d = oddRotation() ? dx : dy;
+  if (d > 6) lnumSwiping = true;
   if (!lnumSwiping) return;
   e.preventDefault();
 
