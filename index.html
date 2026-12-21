@@ -529,7 +529,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v15 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v16 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -943,7 +943,9 @@ document.addEventListener('wheel', e => {
   }
 }, { passive: false });
 
-/* ── 区切り線ドラッグ：横スワイプ＝幅調整、縦スワイプ＝文字サイズ調整 ── */
+/* ── 区切り線ドラッグ：横スワイプ＝幅調整、縦スワイプ＝文字サイズ調整 ──
+   アプリ内回転中は画面座標の軸が表示と入れ替わるため、移動量と
+   ポインタ位置を表示系（回転前の座標）に変換して判定・計算する */
 let divDragging = false;
 let divMode     = null;   // 'h'(幅) | 'v'(文字サイズ) ／ 移動量から最初に判定してロック
 let divStartX   = 0;
@@ -953,11 +955,29 @@ let divStartFS  = fontSize;
 const DIV_LOCK_THRESHOLD = 6;   // px。方向確定に必要な最小移動量
 const DIV_FS_SENSITIVITY = 8;   // pxドラッグ / 1段階のフォントサイズ変化
 
-function onDivMove(clientX) {
+// 画面座標の移動量 → 表示系の移動量
+function screenToViewDelta(dx, dy) {
+  switch (viewRotation) {
+    case 90:  return { ex: dy,  ey: -dx };
+    case 180: return { ex: -dx, ey: -dy };
+    case 270: return { ex: -dy, ey: dx };
+    default:  return { ex: dx,  ey: dy };
+  }
+}
+
+function onDivMove(clientX, clientY) {
   const mainRect = document.getElementById('main').getBoundingClientRect();
+  // ポインタの表示系X座標（#main左端から）と #main の表示系幅
+  let localX, mainW;
+  switch (viewRotation) {
+    case 90:  localX = clientY - mainRect.top;    mainW = mainRect.height; break;
+    case 180: localX = mainRect.right - clientX;  mainW = mainRect.width;  break;
+    case 270: localX = mainRect.bottom - clientY; mainW = mainRect.height; break;
+    default:  localX = clientX - mainRect.left;   mainW = mainRect.width;
+  }
   const newW = Math.min(
-    mainRect.width - 120,
-    Math.max(60, mainRect.right - clientX - 7)
+    mainW - 120,
+    Math.max(60, mainW - localX - 7)
   );
   resultsW = newW;
   applyResultsWidth();
@@ -965,9 +985,9 @@ function onDivMove(clientX) {
   render();
 }
 
-function onDivFontSize(clientY) {
-  const deltaY = divStartY - clientY; // 上スワイプで拡大
-  fontSize = Math.min(MAX_FS, Math.max(MIN_FS, Math.round(divStartFS + deltaY / DIV_FS_SENSITIVITY)));
+function onDivFontSize(ey) {
+  // 表示系で上スワイプ（ey<0）で拡大
+  fontSize = Math.min(MAX_FS, Math.max(MIN_FS, Math.round(divStartFS - ey / DIV_FS_SENSITIVITY)));
   render();
 }
 
@@ -982,14 +1002,13 @@ function startDivDrag(clientX, clientY) {
 
 function moveDivDrag(clientX, clientY) {
   if (!divDragging) return;
+  const { ex, ey } = screenToViewDelta(clientX - divStartX, clientY - divStartY);
   if (divMode === null) {
-    const dx = Math.abs(clientX - divStartX);
-    const dy = Math.abs(clientY - divStartY);
-    if (Math.max(dx, dy) < DIV_LOCK_THRESHOLD) return; // まだ方向未確定
-    divMode = dx > dy ? 'h' : 'v';
+    if (Math.max(Math.abs(ex), Math.abs(ey)) < DIV_LOCK_THRESHOLD) return; // まだ方向未確定
+    divMode = Math.abs(ex) > Math.abs(ey) ? 'h' : 'v';
   }
-  if (divMode === 'h') onDivMove(clientX);
-  else onDivFontSize(clientY);
+  if (divMode === 'h') onDivMove(clientX, clientY);
+  else onDivFontSize(ey);
 }
 
 function endDivDrag() {
