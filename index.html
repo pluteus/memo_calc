@@ -529,7 +529,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v17 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v18 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -947,6 +947,58 @@ document.addEventListener('wheel', e => {
     render();
   }
 }, { passive: false });
+
+/* ── タッチパッドジェスチャーの割り当て（同期アラームと同様） ──
+ * Windows/Edge: ピンチは Ctrl+wheel で届く（上のハンドラで文字サイズ）。
+ *   2本指ツイストはタッチパッドから届かないため、Alt+2本指スクロールを
+ *   画面回転の代わりにする（一定量スクロールするごとに90度）。
+ * Mac/Safari: ピンチ（scale）と2本指ツイスト（rotation）が gesture
+ *   イベントで届くので、文字サイズと画面回転に割り当てる。
+ * いずれもページの拡大縮小は禁止する。 */
+let altWheelAcc = 0;
+let altWheelTimer = null;
+document.addEventListener('wheel', e => {
+  if (!e.altKey || e.ctrlKey) return;
+  e.preventDefault();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
+  altWheelAcc += dy;
+  clearTimeout(altWheelTimer);
+  altWheelTimer = setTimeout(() => { altWheelAcc = 0; }, 600);
+  if (Math.abs(altWheelAcc) >= 120) {
+    rotateView(altWheelAcc > 0 ? 1 : -1);
+    altWheelAcc -= Math.sign(altWheelAcc) * 120;
+  }
+}, { passive: false });
+
+let gestureLastScale = 1, gestureLastRot = 0, gestureTwistAcc = 0;
+document.addEventListener('gesturestart', e => {
+  e.preventDefault(); // ページの拡大縮小を禁止
+  gestureLastScale = e.scale || 1;
+  gestureLastRot = e.rotation || 0;
+  gestureTwistAcc = 0;
+  wheelFS = fontSize;
+}, { passive: false });
+document.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  const scale = e.scale || 1;
+  if (gestureLastScale > 0 && scale !== gestureLastScale) {
+    wheelFS = Math.min(MAX_FS, Math.max(MIN_FS, wheelFS * (scale / gestureLastScale)));
+    const next = Math.round(wheelFS);
+    if (next !== fontSize) {
+      fontSize = next;
+      render();
+    }
+  }
+  gestureLastScale = scale;
+  const rot = e.rotation || 0;
+  gestureTwistAcc += rot - gestureLastRot; // 正=時計回り
+  gestureLastRot = rot;
+  if (Math.abs(gestureTwistAcc) >= 45) {
+    rotateView(gestureTwistAcc > 0 ? 1 : -1);
+    gestureTwistAcc -= Math.sign(gestureTwistAcc) * 45;
+  }
+}, { passive: false });
+document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
 
 /* ── 区切り線ドラッグ：横スワイプ＝幅調整、縦スワイプ＝文字サイズ調整 ──
    アプリ内回転中は画面座標の軸が表示と入れ替わるため、移動量と
