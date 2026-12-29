@@ -529,7 +529,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v19 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v20 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -1164,6 +1164,69 @@ function fixSRefs(oldLines, newLines) {
   ta.selectionStart = ta.selectionEnd = cursorPos;
 }
 
+/* ── 暗黙加算のテキスト変換（$1$2 → $1 + $2、100$1 → 100 + $1） ──
+ * 数値・閉じカッコ・%・行参照の直後に行参照が続いたら + を補う。
+ * コメント行・#以降・sum()/avg() の中は変換しない。
+ * キャレット（選択範囲）は挿入分だけずらす。 */
+function fixImplicitPlus() {
+  const text = ta.value;
+  if (!text.includes('$') && !/S\d/i.test(text)) return;
+  const selS = ta.selectionStart, selE = ta.selectionEnd;
+  let shiftS = 0, shiftE = 0, changed = false;
+  const outLines = [];
+  let lineStart = 0;
+  for (const line of text.split('\n')) {
+    const hashIdx = line.indexOf('#');
+    const body = hashIdx === -1 ? line : line.slice(0, hashIdx);
+    const rest = hashIdx === -1 ? '' : line.slice(hashIdx);
+    let newBody = body;
+    if (body && !isCommentLike(body.trim())) {
+      // sum()/avg() の中は触らないよう分割して処理する
+      const parts = body.split(/(\b(?:sum|avg)\([^)]*\))/gi);
+      let rebuilt = '', partPos = 0, prevWasSum = false;
+      for (const part of parts) {
+        if (/^\b(?:sum|avg)\(/i.test(part)) {
+          rebuilt += part;
+          prevWasSum = true;
+        } else {
+          // sum()/avg() の直後に行参照が続く場合（sum($1,$2)$1）も補う
+          let seg = part;
+          if (prevWasSum) {
+            seg = seg.replace(/^\s*(?=\$\d|S\d)/i, (spaces) => {
+              const spanStart = lineStart + partPos;
+              const net = 3 - spaces.length;
+              if (spanStart < selS) shiftS += net;
+              if (spanStart < selE) shiftE += net;
+              changed = true;
+              return ' + ';
+            });
+          }
+          prevWasSum = false;
+          rebuilt += seg.replace(/(\d|\)|%|\$\d+|S\d+)\s*(?=\$\d|S\d)/gi,
+            (match, left, offset) => {
+              const spanStart = lineStart + partPos + offset + left.length;
+              const net = 3 - (match.length - left.length); // ' + ' と元の空白の差
+              if (spanStart < selS) shiftS += net;
+              if (spanStart < selE) shiftE += net;
+              changed = true;
+              return left + ' + ';
+            });
+        }
+        partPos += part.length;
+      }
+      newBody = rebuilt;
+    }
+    outLines.push(newBody + rest);
+    lineStart += line.length + 1;
+  }
+  if (!changed) return;
+  const st = ta.scrollTop, sl = ta.scrollLeft;
+  ta.value = outLines.join('\n');
+  ta.selectionStart = selS + shiftS;
+  ta.selectionEnd = selE + shiftE;
+  ta.scrollTop = st; ta.scrollLeft = sl;
+}
+
 let saveTimer = null;
 function scheduleSave() {
   clearTimeout(saveTimer);
@@ -1242,6 +1305,7 @@ updateUndoRedoBtns();
 ta.addEventListener('input', () => {
   const newLines = ta.value.split('\n');
   fixSRefs(prevLines, newLines);
+  fixImplicitPlus();
   prevLines = ta.value.split('\n');
   updateCursor();
   render();
@@ -1343,6 +1407,7 @@ function insertAtCursor(text) {
   const s = ta.selectionStart, end = ta.selectionEnd;
   ta.value = ta.value.substring(0, s) + text + ta.value.substring(end);
   ta.selectionStart = ta.selectionEnd = s + text.length;
+  fixImplicitPlus();
   ta.focus();
   prevLines = ta.value.split('\n');
   updateCursor();
@@ -1713,6 +1778,7 @@ function npApplyEdit(newValue, newCursorPos) {
   ta.selectionStart = ta.selectionEnd = newCursorPos;
   const newLines = ta.value.split('\n');
   fixSRefs(oldLines, newLines);
+  fixImplicitPlus();
   prevLines = ta.value.split('\n');
   ta.focus();
   updateCursor();
