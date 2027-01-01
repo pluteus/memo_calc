@@ -119,6 +119,19 @@ body {
 
 #main { flex: 1; display: flex; overflow: hidden; position: relative; }
 
+/* 3列（行番号・メモ・計算結果）はフォント縦サイズ・行間・上padding(10px)を
+ * 完全に揃え、各行の下端に1px罫線を引く。行番号・結果列の罫線は背景で描き
+ * 本文と一緒にスクロールする（background-attachment:local）。メモ列は
+ * ハイライト用Canvasに同じ位置へ描く。--memo-lh はJSが行間pxを入れる。
+ * ズーム（文字サイズ変更）しても3列の行のy座標がずれない。 */
+#lnums, #results {
+  background-image: linear-gradient(to bottom, transparent calc(var(--memo-lh, 29px) - 1px), var(--border) calc(var(--memo-lh, 29px) - 1px));
+  background-size: 100% var(--memo-lh, 29px);
+  background-position: 0 10px;
+  background-repeat: repeat;
+  background-attachment: local;
+}
+
 /* Line numbers */
 #lnums {
   width: 40px; background: var(--surface);
@@ -529,7 +542,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v21 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v22 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -537,6 +550,12 @@ function drawHighlight(lines, scrollTop, scrollLeft) {
   const start = Math.floor(scrollTop / LH);
   const viewH = canvas.height;
   const end   = Math.min(lines.length - 1, start + Math.ceil(viewH / LH) + 1);
+  // 各行の下端に1px罫線（行番号・結果列の背景罫線とy座標を揃える）
+  ctx.fillStyle = document.documentElement.classList.contains('light') ? '#d1d5db' : '#2a2f3a';
+  const ruleEnd = start + Math.ceil(viewH / LH) + 1;
+  for (let i = Math.max(0, start - 1); i <= ruleEnd; i++) {
+    ctx.fillRect(0, PAD_TOP + (i + 1) * LH - 1 - scrollTop, canvas.width, 1);
+  }
   for (let i = start; i <= end; i++) {
     const y = PAD_TOP + i * LH + LH / 2 - scrollTop;
     let x = PAD_LEFT - scrollLeft;
@@ -645,6 +664,7 @@ let curLine = 0;
 
 function applyFontSize() {
   const LH = lineHeight();
+  document.getElementById('main').style.setProperty('--memo-lh', LH + 'px');
   const ratio = 1;
   ta.style.fontSize    = fontSize + 'px';
   ta.style.lineHeight  = lineHeight() + 'px';
@@ -652,13 +672,13 @@ function applyFontSize() {
   document.querySelectorAll('.lnum').forEach(el => {
     el.style.height     = LH + 'px';
     el.style.lineHeight = LH + 'px';
-    el.style.fontSize   = Math.max(9, (fontSize - 3) * ratio) + 'px';
+    el.style.fontSize   = fontSize + 'px';
   });
   // 結果列セルも更新
   document.querySelectorAll('.rcell').forEach(el => {
     el.style.height     = LH + 'px';
     el.style.lineHeight = LH + 'px';
-    el.style.fontSize   = Math.max(9, (fontSize - 1) * ratio) + 'px';
+    el.style.fontSize   = fontSize + 'px';
   });
 }
 
@@ -672,14 +692,19 @@ function render() {
   const LH    = lineHeight();
   const ratio = 1;
 
+  document.getElementById('main').style.setProperty('--memo-lh', LH + 'px');
+
   // テキストエリアのフォント・行高を常に同期（カーソルずれ防止）
   ta.style.fontSize   = fontSize + 'px';
   ta.style.lineHeight = lineHeight() + 'px';
 
   // 行番号（実効行高に合わせる）
   lnums.innerHTML = lines.map((_,i) =>
-    `<div class="lnum${i===curLine?' cur':''}" data-line="${i+1}" style="height:${LH}px;line-height:${LH}px;font-size:${Math.max(9,(fontSize-3)*ratio)}px">${i+1}</div>`
+    `<div class="lnum${i===curLine?' cur':''}" data-line="${i+1}" style="height:${LH}px;line-height:${LH}px;font-size:${fontSize}px">${i+1}</div>`
   ).join('');
+  ctx.font = `${fontSize}px "JetBrains Mono","Fira Code","Courier New",monospace`;
+  const lnumW = Math.max(40, Math.ceil(ctx.measureText('9'.repeat(String(lines.length).length)).width) + 11);
+  if (lnums.style.width !== lnumW + 'px') lnums.style.width = lnumW + 'px';
 
   // Canvas
   resizeCanvas();
@@ -688,7 +713,7 @@ function render() {
   // 結果
   const resTexts = res.map(r => r.type==='number' ? fmtN(r.value) : (r.type==='error' ? 'ERR' : '·'));
   resultsEl.innerHTML = res.map((r,i) => {
-    const h = `height:${LH}px;line-height:${LH}px;font-size:${Math.max(9,(fontSize-1)*ratio)}px;`;
+    const h = `height:${LH}px;line-height:${LH}px;font-size:${fontSize}px;`;
     if (r.type==='number') return `<div class="rcell" style="${h}color:var(--result-num)">${resTexts[i]}</div>`;
     if (r.type==='error')  return `<div class="rcell" style="${h}color:var(--red)">ERR</div>`;
     return `<div class="rcell" style="${h}color:transparent">·</div>`;
@@ -713,7 +738,7 @@ function avoidResultTruncation(res, resTexts) {
   if (typeof kbResizing !== 'undefined' && (kbResizing || Date.now() < kbResizeEndAt)) return;
   if (!res || !res.length) return;
 
-  ctx.font = `${Math.max(9,fontSize-1)}px "JetBrains Mono","Fira Code","Courier New",monospace`;
+  ctx.font = `${fontSize}px "JetBrains Mono","Fira Code","Courier New",monospace`;
   let maxTextW = 0;
   for (let i = 0; i < res.length; i++) {
     if (res[i].type !== 'number' && res[i].type !== 'error') continue;
