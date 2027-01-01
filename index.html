@@ -134,10 +134,13 @@ body {
 
 /* Line numbers */
 #lnums {
-  width: 40px; background: var(--surface);
+  width: 40px; background-color: var(--surface);
   border-right: 1px solid var(--border);
   overflow: hidden; flex-shrink: 0;
-  padding-top: 10px; user-select: none;
+  /* 上下paddingを本文(#ta の 10px)と揃え、スクロール範囲も一致させる。
+   * 下paddingが無いと最下部までスクロールしたとき列だけ10px手前で
+   * 止まり、行のy座標が本文とずれる */
+  padding-top: 10px; padding-bottom: 10px; user-select: none;
 }
 .lnum { text-align: right; padding-right: 8px; color: var(--lnum-color); }
 .lnum.cur { color: var(--cyan); }
@@ -176,8 +179,8 @@ body {
 
 /* Results */
 #results {
-  border-left: none; overflow: hidden; background: var(--result-bg);
-  padding-top: 10px; flex-shrink: 0;
+  border-left: none; overflow: hidden; background-color: var(--result-bg);
+  padding-top: 10px; padding-bottom: 10px; flex-shrink: 0;
 }
 .rcell {
   padding: 0 10px; text-align: right;
@@ -194,7 +197,7 @@ body {
 }
 #status-sum { color: var(--cyan); }
 #btn-fs.active { color: var(--cyan); border-color: var(--cyan); background: #0e2f33; }
-#btn-numpad.active { color: var(--cyan); border-color: var(--cyan); }
+#btn-numpad.active, #btn-std-kb.active { color: var(--cyan); border-color: var(--cyan); }
 #btn-mic.recording { color: #fff; background: var(--red); border-color: var(--red); }
 
 /* テンキー */
@@ -309,7 +312,8 @@ body {
   <span id="status-voice" style="display:none;color:var(--red);">● 音声入力中</span>
   <button class="hbtn" id="btn-dispmode" title="表示形式切替" style="margin-left:auto;padding:2px 8px;font-size:12px;font-family:var(--font);min-width:48px;text-align:center;">小数</button>
   <button class="hbtn" id="btn-mic" title="音声入力（OS標準）" style="padding:2px 8px;font-size:12px;">🎤</button>
-  <button class="hbtn" id="btn-numpad" title="テンキー切替" style="padding:2px 8px;font-size:12px;">🔢</button>
+  <button class="hbtn" id="btn-std-kb" title="標準キーボード" style="padding:2px 8px;font-size:12px;">⌨️</button>
+  <button class="hbtn" id="btn-numpad" title="アプリ独自キーボード" style="padding:2px 8px;font-size:12px;">🔢</button>
 </div>
 </div><!-- /editor-col -->
 <div id="kb-side"></div>
@@ -542,7 +546,7 @@ function measuredRatio() {
 function drawHighlight(lines, scrollTop, scrollLeft) {
   const ratio = 1;
   const verEl = document.getElementById('status-ver');
-  if (verEl) verEl.textContent = `v22 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
+  if (verEl) verEl.textContent = `v23 r=1.00 m=${measuredRatio().toFixed(2)} d=${window.devicePixelRatio || 1} sh=${lastSh} lc=${lastLc}`;
   const LH = lineHeight() * ratio;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.font = `${fontSize * ratio}px "JetBrains Mono","Fira Code","Courier New",monospace`;
@@ -1455,6 +1459,7 @@ function insertAtCursor(text) {
 
 /* ── テンキー / QWERTY / 通常入力 切替 ── */
 const btnNumpad = document.getElementById('btn-numpad');
+const btnStdKb  = document.getElementById('btn-std-kb');
 const numpad    = document.getElementById('numpad');
 const qwerty    = document.getElementById('qwerty');
 const kbBar     = document.getElementById('kb-resize-bar');
@@ -1462,8 +1467,8 @@ const KB_MODES  = ['numpad', 'qwerty', 'normal'];
 const KB_ICON   = { numpad: '🔢', qwerty: '🔤', normal: '⌨️' };
 const KB_TITLE  = {
   numpad: 'テンキー入力中（タップでQWERTY英字入力に切替）',
-  qwerty: 'QWERTY英字入力中（タップで通常入力に切替）',
-  normal: '通常入力中（タップでテンキー入力に切替）',
+  qwerty: 'QWERTY英字入力中（タップでテンキー入力に切替）',
+  normal: 'アプリ独自キーボード（テンキー）に切替',
 };
 let kbMode  = 'normal';
 let kbHidden = false;
@@ -1562,9 +1567,12 @@ function updateKbLayout() {
   numpad.classList.toggle('open', softwareKbVisible() && kbMode === 'numpad');
   qwerty.classList.toggle('open', softwareKbVisible() && kbMode === 'qwerty');
   applyKbScale();
+  // 標準キーボード（⌨️）とアプリ独自キーボードは排他選択
+  btnStdKb.classList.toggle('active', kbMode === 'normal');
+  btnStdKb.title = kbMode === 'normal' ? '標準キーボード入力中' : '標準キーボードに切替';
   btnNumpad.classList.toggle('active', kbMode !== 'normal');
-  btnNumpad.textContent = (kbHidden && kbMode !== 'normal') ? '⌨️' : KB_ICON[kbMode];
-  btnNumpad.title = (kbHidden && kbMode !== 'normal') ? 'キーボードを表示' : KB_TITLE[kbMode];
+  btnNumpad.textContent = kbMode === 'normal' ? KB_ICON.numpad : KB_ICON[kbMode];
+  btnNumpad.title = (kbHidden && kbMode !== 'normal') ? 'アプリ独自キーボードを表示' : KB_TITLE[kbMode];
   if (statusKbHidden) {
     statusKbHidden.style.display = (kbHidden && kbMode !== 'normal') ? '' : 'none';
   }
@@ -1713,10 +1721,14 @@ kbBar.addEventListener('keydown', e => {
   render();
 });
 
+btnStdKb.addEventListener('click', () => {
+  if (kbMode !== 'normal') setKbMode('normal'); // 標準キーボードへ（排他）
+  else ta.focus();
+});
 btnNumpad.addEventListener('click', () => {
-  if (kbHidden) { setKbHidden(false); ta.focus(); return; }
-  const idx = KB_MODES.indexOf(kbMode);
-  setKbMode(KB_MODES[(idx + 1) % KB_MODES.length]);
+  if (kbHidden && kbMode !== 'normal') { setKbHidden(false); ta.focus(); return; }
+  if (kbMode === 'normal') { setKbMode('numpad'); return; } // アプリ独自キーボードへ（排他）
+  setKbMode(kbMode === 'numpad' ? 'qwerty' : 'numpad'); // テンキー⇔英字・記号
 });
 
 /* ── 音声入力（OS標準：Web Speech API／Androidアプリ版ではネイティブ橋渡し） ──
